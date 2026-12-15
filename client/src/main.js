@@ -501,6 +501,7 @@ $('#profiles').addEventListener('click', e => {
 });
 $('#newProf').addEventListener('submit', e => { e.preventDefault(); const name = $('#pname').value.trim().slice(0, 16); if (!name) return; if (profiles()[name]) { $('#pname').value = ''; $('#pname').placeholder = 'That name is taken'; return; } openHangar({ name, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK } }, 'new'); });
 $('#guestBtn').onclick = () => openHangar({ name: 'Guest' + Math.floor(100 + Math.random() * 900), guest: true, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK, color: HULL_COLORS[Math.floor(Math.random() * HULL_COLORS.length)] } }, 'guest');
+$('#ver').textContent = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 function showTitle() { state = 'title'; sim = null; G = null; hideAll(); $('#title').hidden = false; renderTitle(); }
 
 /* ---------- the hangar: your ship's look, and a new pilot's skills ---------- */

@@ -130,6 +130,7 @@ body.pad .card kbd{display:none}
 @media(max-width:820px){.hangar,.binds{grid-template-columns:1fr}.cards{grid-template-columns:1fr}}
 @media(max-width:620px){.hof li{grid-template-columns:3em minmax(0,1fr) 6.6em}.hof .sks{grid-column:2/4;grid-row:2;margin-top:4px}.hof li.hd .sks{display:none}.hulls{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow input{flex:1;min-width:0}.zoomrow small{opacity:.6}
+#title .panel{position:relative}.ver{position:absolute;right:14px;bottom:6px;margin:0;font-size:14px;color:#5a6a8a;letter-spacing:.04em}
 </style>
 </head>
 <body>
@@ -149,6 +150,7 @@ body.pad .card kbd{display:none}
       <ol class="hof" id="hofMini"></ol>
     </section>
     <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="dim small" id="inputNote" style="margin:0"></p><button id="ctlTitleBtn" style="flex:none;font-size:19px;min-height:36px">Controls</button></div>
+    <p id="ver" class="ver" aria-label="Version"></p>
   </div>
 </div>
 
