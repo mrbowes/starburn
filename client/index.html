@@ -129,6 +129,7 @@ body.pad .card kbd{display:none}
 .oskkeys .wide2:last-child{grid-column:span 4}
 @media(max-width:820px){.hangar,.binds{grid-template-columns:1fr}.cards{grid-template-columns:1fr}}
 @media(max-width:620px){.hof li{grid-template-columns:3em minmax(0,1fr) 6.6em}.hof .sks{grid-column:2/4;grid-row:2;margin-top:4px}.hof li.hd .sks{display:none}.hulls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.zoomrow{display:flex;align-items:center;gap:8px}.zoomrow input{flex:1;min-width:0}.zoomrow small{opacity:.6}
 </style>
 </head>
 <body>
@@ -198,6 +199,7 @@ body.pad .card kbd{display:none}
     <div class="set"><span>Difficulty</span><div class="seg" id="diffSeg"></div></div>
     <label class="tog"><input type="checkbox" id="optMusic"> Music</label>
     <label class="tog"><input type="checkbox" id="optSfx"> Sound effects</label>
+    <label class="tog zoomrow">Zoom <small>far</small><input type="range" id="optZoom" min="0" max="3" step="1" aria-label="Zoom"><small>close</small></label>
     <label class="tog"><input type="checkbox" id="optShake"> Screen shake</label>
     <label class="tog"><input type="checkbox" id="optFast"> Fast skill gains (for testing)</label>
     <p class="small dim" id="wipeNote"></p>
