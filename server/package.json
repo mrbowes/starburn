@@ -1,0 +1,14 @@
+{
+  "name": "starburn-server",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@colyseus/core": "0.18.30",
+    "@colyseus/ws-transport": "0.18.5"
+  }
+}

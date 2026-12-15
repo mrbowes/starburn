@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Starburn</title>
+<meta name="description" content="Fly outward through six rings of strange space. Skills stay; everything else burns.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: an arcade space game
+   IDEA a pilot's console: cold station glass, warning amber, ion cyan
+   PICTURE the game itself; the title shows the six rings glowing in the dark
+   COLOUR near-black space, ion cyan, amber, a hot pink for danger
+   TYPE Audiowide display + VT323 console text
+   LAYOUT full-screen canvas; centred console panels; panels stack on a phone */
+:root{color-scheme:dark;--bg:#03040a;--ink:#dbe8ff;--dim:#8895b0;--ion:#4dd2ff;--amber:#ffb347;--hot:#ff4f8b;--panel:rgba(6,10,22,.94);--line:#22345a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);overflow:hidden}
+body{font:20px/1.3 'VT323',ui-monospace,monospace}
+canvas#cv{display:block;cursor:crosshair;position:fixed;inset:0}
+body.pad canvas#cv{cursor:none}
+.scr{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;background:rgba(2,3,8,.7);padding-block:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-bottom,0px));padding-inline:max(16px,env(safe-area-inset-left,0px))}
+#title{background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0),rgba(0,0,0,.5))}
+.panel{background:var(--panel);border:1px solid var(--line);box-shadow:0 0 0 4px #04060c,0 0 0 5px #142447,0 0 40px rgba(77,210,255,.08);padding:clamp(18px,3vw,30px);width:min(560px,100%)}
+.wide{width:min(1000px,100%)}
+h1{font:400 clamp(52px,9vw,92px)/.95 'Audiowide',sans-serif;margin:0 0 6px;color:var(--ion);letter-spacing:.02em;text-shadow:0 0 24px rgba(77,210,255,.45),0 3px 0 #06223a}
+h1 span{color:var(--amber);text-shadow:0 0 24px rgba(255,179,71,.5),0 3px 0 #3a2000}
+h2{font:400 clamp(28px,4.4vw,40px)/1.05 'Audiowide',sans-serif;margin:0 0 12px}
+h3{font:400 20px/1.1 'Audiowide',sans-serif;margin:18px 0 8px;color:var(--amber);display:flex;justify-content:space-between;gap:12px}
+p{margin:0 0 10px}
+.dim{color:var(--dim)}.small{font-size:18px}
+button,input{font:inherit}
+button{font-size:22px;background:#0c1630;color:var(--ink);border:1px solid #2a4a7a;padding:6px 16px;cursor:pointer;min-height:44px}
+button:hover{background:#12214a}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+body.pad :focus{outline:3px solid var(--amber);outline-offset:2px}
+button.primary{background:#0e5a7a;border-color:var(--ion);color:#fff}
+button.primary:hover{background:#127095}
+button[aria-pressed=true]{border-color:var(--amber);background:#2a1d08;color:#ffd9a8}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=text]{background:#060b18;border:1px solid #2a4a7a;color:var(--ink);padding:6px 10px;font-size:22px;min-height:44px;width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.row.end{justify-content:flex-end}
+.profiles{display:grid;gap:6px;margin:8px 0}
+.prof{display:flex;gap:6px}
+.prof button.pl{flex:1;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left}
+.prof small{color:var(--dim);font-size:17px}
+.linkbtn{background:none;border:0;padding:2px 0;min-height:0;color:var(--amber);font-size:20px;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{background:none;color:#ffd9a8}
+/* hangar */
+.hangar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.preview{background:#02030a;border:1px solid var(--line);aspect-ratio:1;width:min(100%,220px);margin:0 auto;display:block;image-rendering:pixelated}
+.swatches{display:flex;flex-wrap:wrap;gap:6px}
+.sw{width:34px;height:34px;min-height:0;padding:0;border:2px solid #1a2846}
+.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--amber)}
+.hulls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.hulls button{font-size:17px;padding:4px;min-height:40px}
+.sk{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.4em;gap:10px;align-items:center;margin:6px 0}
+.sk input{width:100%;accent-color:var(--ion)}
+.sk b{font-weight:400;text-align:right}
+.pts{font-size:22px;color:var(--amber)}
+/* boons, death */
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.card{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;padding:14px;min-height:130px}
+.card b{font:400 20px/1.1 'Audiowide',sans-serif;color:var(--amber)}
+.card kbd{font:inherit;color:var(--dim)}
+body.pad .card kbd{display:none}
+.giveup{color:var(--dim);margin-top:10px}
+.giveup button{font-size:20px;background:none;border:0;color:var(--amber);text-decoration:underline;padding:2px 4px;min-height:0}
+/* side panels */
+.side{position:fixed;top:16px;right:16px;bottom:16px;width:min(400px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);padding:18px;overflow:auto;z-index:2}
+.side table{width:100%;border-collapse:collapse;font-size:18px}
+.side td,.side th{padding:3px 6px;text-align:left;border-bottom:1px solid #16243f}
+.side th{color:var(--dim);font-weight:400}
+.side .n{text-align:right}
+.side tr.me td{color:var(--amber)}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{font-size:18px;min-height:36px;padding:2px 10px}
+.skrow{display:flex;justify-content:space-between;gap:10px;margin:3px 0}
+.bar{height:6px;background:#0c1630;margin:2px 0 8px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ion)}
+.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--amber)}
+/* settings */
+.set{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0;flex-wrap:wrap}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button{font-size:18px;min-height:38px;padding:2px 10px}
+.tog{display:flex;gap:10px;align-items:center;margin:6px 0}
+.tog input{width:22px;height:22px;accent-color:var(--ion)}
+/* controls */
+.ctl{width:min(760px,100%)}
+.binds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;margin:10px 0}
+.bind{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #16243f;padding:3px 0}
+.bind button{font-size:19px;min-height:34px;padding:2px 10px;min-width:5.5em;flex:none}
+.bind button.wait{border-color:var(--amber);color:#ffd9a8;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.55}}
+#ctlMsg{min-height:1.3em;color:#ffd9a8}
+/* high scores */
+.hofmini{margin-top:16px;border:1px solid #1a2846;background:#02030a;padding:10px 12px 8px;background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+.hofhead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.hofhead h3{margin:0 0 8px;font:400 12px/1 'Press Start 2P',monospace;color:var(--hot)}
+.hof{list-style:none;margin:0;padding:0;font:400 11px/1.25 'Press Start 2P',monospace}
+.hof li{display:grid;grid-template-columns:3.2em minmax(0,1fr) 16.6em 6.6em;align-items:baseline;gap:0 .9em;padding:5px 0}
+.hof li.hd{color:#5a6a8a;padding:0 0 8px;border-bottom:2px solid #142447;margin-bottom:6px}
+.hof li.hd span,.hof li.hd .sks{font-size:.72em;color:inherit}
+.hof .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hof .sks{color:#7a88a6;font-size:.82em;white-space:nowrap}
+.hof .sc{text-align:right}
+.hof .sc i{font-style:normal;opacity:.28}
+.hof .r1{color:#ffd84a;text-shadow:0 0 8px rgba(255,200,60,.55)}
+.hof .r2{color:#dfe4ec}
+.hof .r3{color:#e8955a}
+.hof .r4{color:#dbe8ff}
+.hof .r4 .rk{color:var(--ion)}
+.hof .empty{opacity:.35}
+.hof .me .nm::after{content:' ◂';animation:blink 1s steps(2) infinite}
+.arcade{width:min(760px,100%);background:#02030a;background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 3px)}
+.arctitle{font:400 clamp(22px,4.4vw,36px)/1.1 'Press Start 2P',monospace;text-align:center;margin:6px 0 22px;color:var(--ion);animation:arcglow 2.4s steps(1) infinite}
+@keyframes arcglow{0%{color:#4dd2ff}33%{color:#ff4f8b}66%{color:#ffd84a}}
+.hof.big{font-size:clamp(11px,1.9vw,15px)}
+.hof.big li{padding:9px 0}
+/* on-screen keyboard */
+.oskout{font-size:34px;min-height:44px;border:1px solid #2a4a7a;background:#060b18;padding:2px 10px;margin-bottom:12px}
+.oskkeys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
+.oskkeys button{padding:4px 0;font-size:22px}
+.oskkeys .wide2{grid-column:span 3}
+.oskkeys [data-k=" "]{grid-column:1/span 3}
+.oskkeys .wide2:last-child{grid-column:span 4}
+@media(max-width:820px){.hangar,.binds{grid-template-columns:1fr}.cards{grid-template-columns:1fr}}
+@media(max-width:620px){.hof li{grid-template-columns:3em minmax(0,1fr) 6.6em}.hof .sks{grid-column:2/4;grid-row:2;margin-top:4px}.hof li.hd .sks{display:none}.hulls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="title" class="scr">
+  <div class="panel">
+    <h1>Star<span>burn</span></h1>
+    <p>Fly outward through six rings of strange space. Your skills stay with you. Everything else burns when the rings collapse.</p>
+    <p class="dim small">Solo, against alien swarms and four rival pilots. Nothing leaves your browser.</p>
+    <h3>Your pilots</h3>
+    <div class="profiles" id="profiles"></div>
+    <form class="row" id="newProf" style="flex-wrap:nowrap"><input id="pname" type="text" maxlength="16" placeholder="New pilot name" autocomplete="off"><button type="submit">Create</button></form>
+    <div class="row"><button id="guestBtn" class="primary" data-autofocus style="flex:1">Launch as Guest</button></div>
+    <section class="hofmini" aria-labelledby="hofMiniH">
+      <div class="hofhead"><h3 id="hofMiniH">High scores</h3><button id="hofBtn" class="linkbtn">Leaderboard ›</button></div>
+      <ol class="hof" id="hofMini"></ol>
+    </section>
+    <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><p class="dim small" id="inputNote" style="margin:0"></p><button id="ctlTitleBtn" style="flex:none;font-size:19px;min-height:36px">Controls</button></div>
+  </div>
+</div>
+
+<div id="hangar" class="scr" hidden>
+  <div class="panel wide">
+    <h2 id="hangarTitle">Hangar</h2>
+    <div class="hangar">
+      <div>
+        <canvas id="preview" class="preview" width="96" height="96"></canvas>
+        <h3>Hull</h3><div class="hulls" id="hulls"></div>
+        <h3>Hull colour</h3><div class="swatches" id="swColor"></div>
+        <h3>Trim</h3><div class="swatches" id="swTrim"></div>
+        <h3>Engine glow</h3><div class="swatches" id="swGlow"></div>
+      </div>
+      <div id="skillPane">
+        <h3>Skills <span class="pts" id="ptsLeft"></span></h3>
+        <p class="dim small" id="skillNote">Spend 100 points, at most 50 in any one skill. Skills rise as you use them.</p>
+        <div id="skillSliders"></div>
+        <div id="skillHelp" class="dim small" style="margin-top:10px"></div>
+      </div>
+    </div>
+    <div class="row end"><button id="hangarBack">Back</button><button id="launchBtn" class="primary">Launch</button></div>
+  </div>
+</div>
+
+<div id="pick" class="scr" hidden>
+  <div class="panel wide">
+    <h2>Choose a boon</h2>
+    <p class="dim">It lasts until you're shot down or the rings collapse.</p>
+    <div class="cards" id="cards"></div>
+  </div>
+</div>
+
+<div id="dead" class="scr" hidden>
+  <div class="panel">
+    <h2>Ship lost</h2>
+    <p id="deadBy" class="dim"></p>
+    <p id="deadScore" style="color:#ffd36b"></p>
+    <p class="dim small">You relaunch from the dock with a Mk I Blaster. Your skills are kept.</p>
+    <div class="row"><button id="relaunchBtn" class="primary" data-autofocus>Relaunch</button><button id="redressBtn">Hangar</button></div>
+    <p class="giveup">or <button id="giveUpBtn"></button></p>
+  </div>
+</div>
+
+<div id="menu" class="scr" hidden>
+  <div class="panel">
+    <h2>Paused</h2>
+    <div class="set"><span>Difficulty</span><div class="seg" id="diffSeg"></div></div>
+    <label class="tog"><input type="checkbox" id="optMusic"> Music</label>
+    <label class="tog"><input type="checkbox" id="optSfx"> Sound effects</label>
+    <label class="tog"><input type="checkbox" id="optShake"> Screen shake</label>
+    <label class="tog"><input type="checkbox" id="optFast"> Fast skill gains (for testing)</label>
+    <p class="small dim" id="wipeNote"></p>
+    <p class="dim small" id="helpText" style="margin-top:12px"></p>
+    <div class="row end"><button id="ctlBtn" style="margin-right:auto">Controls</button><button id="wipeBtn">Collapse the rings now</button><button id="quitBtn">Quit to title</button><button id="resumeBtn" class="primary" data-autofocus>Resume</button></div>
+  </div>
+</div>
+
+<div id="controls" class="scr" hidden>
+  <div class="panel ctl">
+    <h2>Controls</h2>
+    <div class="tabs" id="ctlTabs"><button data-dev="kb">Keyboard and mouse</button><button data-dev="pad">Controller</button></div>
+    <p class="small dim" id="ctlNote"></p>
+    <div class="binds" id="ctlList"></div>
+    <div id="padOpts">
+      <label class="tog"><input type="checkbox" id="optAssist"> Aim assist: a light pull toward the nearest enemy</label>
+      <label class="tog"><input type="checkbox" id="optRumble"> Vibration</label>
+    </div>
+    <p class="small" id="ctlMsg" aria-live="polite"></p>
+    <div class="row end"><button id="ctlReset">Reset to defaults</button><button id="ctlDone" class="primary">Done</button></div>
+  </div>
+</div>
+
+<div id="hofScr" class="scr" hidden>
+  <div class="panel arcade">
+    <h2 class="arctitle">HIGH SCORES</h2>
+    <ol class="hof big" id="hofList"></ol>
+    <p class="dim small" id="hofNote">The best score reached in a single wipe. Solo scores are kept on this device.</p>
+    <div class="row end"><button id="hofBack" class="primary" data-autofocus>Back</button></div>
+  </div>
+</div>
+
+<div id="osk" class="scr" hidden>
+  <div class="panel">
+    <h2>Name your pilot</h2>
+    <p class="oskout" id="oskOut"></p>
+    <div class="oskkeys" id="oskKeys"></div>
+  </div>
+</div>
+
+<div id="sheet" class="side" hidden></div>
+<div id="board" class="side" hidden></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

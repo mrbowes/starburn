@@ -1,0 +1,32 @@
+# fly.toml app configuration file for starburn
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'starburn'
+primary_region = 'sjc'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  # Where the server reports who is online, for the website's main menu. The secret is set with `fly secrets`.
+  # STATUS_URL = 'https://starburn.<you>.workers.dev/api/status'
+  BOTS = '4'
+  PORT = '8080'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = 'connections'
+    hard_limit = 250
+    soft_limit = 200
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'
