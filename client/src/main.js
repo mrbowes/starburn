@@ -205,9 +205,11 @@ function drawWalls() {
     const R = RAD[i]; if (Math.abs(cr - R) > view) continue;
     const span = Math.min(Math.PI, view / Math.max(1, R) * 1.2), a0 = ca - span, a1 = ca + span, w = WALL_T * S;
     for (const seg of geo.walls[i]) {
-      // overlap of this segment with the visible arc (angles can wrap)
+      // overlap of this segment with the visible arc. Segment angles can run past a full turn,
+      // so bring the start into 0..2π first; then one turn either way covers every case.
+      const b0 = seg.a0 - Math.floor(seg.a0 / TAU) * TAU, b1 = b0 + (seg.a1 - seg.a0);
       for (const k of [-TAU, 0, TAU]) {
-        const s0 = Math.max(seg.a0 + k, a0), s1 = Math.min(seg.a1 + k, a1); if (s1 <= s0) continue;
+        const s0 = Math.max(b0 + k, a0), s1 = Math.min(b1 + k, a1); if (s1 <= s0) continue;
         wallArc(ox, oy, R * S, s0, s1, w, seg.s, i);
       }
     }
