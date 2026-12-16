@@ -131,7 +131,7 @@ export function createSim(env = {}, opts = {}) {
   function surfaceHit(h, hit) {
     const S = SURF[hit.s]; if (h.surfCd > 0 && hit.s !== 'metal') return; h.surfCd = .15;
     if (hit.s === 'metal') { const d = Math.max(0, hit.vn - S.soft) * S.dmg; if (d >= 1) { damage(h, d, null, { wall: 'Hull plating' }); env.sfx('clang', h); env.fx({ type: 'sparks', x: h.x - hit.nx * h.rad, y: h.y - hit.ny * h.rad, c: '#ffd9a8' }); } else if (hit.vn > 30) env.sfx('tap', h); }
-    else if (hit.s === 'bouncy') { env.sfx('boing', h); env.fx({ type: 'ring', x: h.x - hit.nx * h.rad, y: h.y - hit.ny * h.rad, r: 24, c: '#ff8adf' }); }
+    else if (hit.s === 'bouncy') { if (h.isPlayer) env.stat(h, 'bounce'); env.sfx('boing', h); env.fx({ type: 'ring', x: h.x - hit.nx * h.rad, y: h.y - hit.ny * h.rad, r: 24, c: '#ff8adf' }); }
     else if (hit.s === 'shock') { damage(h, S.shock, null, { wall: 'an arc fence', shieldOnly: true }); h.energy = Math.max(0, h.energy - S.drain); h.stunT = .45; env.sfx('zap', h); env.fx({ type: 'zap', x: h.x, y: h.y, c: '#7ff3ff' }); if (h.isPlayer) env.float(h, 'thrusters scrambled', '#7ff3ff', 13); }
     else if (hit.s === 'slime') { h.stuckT = S.stick; damage(h, S.acid, null, { wall: 'bio-membrane' }); env.sfx('squelch', h); if (h.isPlayer) env.float(h, 'stuck', '#9cff7a', 13); }
     else if (hit.s === 'warp') { const p = openSpot(W.geo, zoneOf(h)); env.fx({ type: 'warp', x: h.x, y: h.y }); h.x = p.x; h.y = p.y; env.fx({ type: 'warp', x: h.x, y: h.y }); env.sfx('warp', h); log(h, 'The veil flings you somewhere else in the ring.', '#ffe27a'); }
@@ -224,7 +224,7 @@ export function createSim(env = {}, opts = {}) {
       if (o.shot) { const s = o.shot; s.vx *= -1; s.vy *= -1; s.team = s.team === 'm' ? 'h' : 'm'; s.from = t; s.hit = new Set([t.id]); s.dmg *= 1.5; s.life = Math.max(s.life, .6); }
       else if (src) { src.vx += Math.cos(from) * 380; src.vy += Math.sin(from) * 380; if (src.kind === 'm') src.stun = .8; }
       env.fx({ type: 'deflect', x: t.x, y: t.y, a: t.a, c: '#b6f0ff' }); env.sfx('deflect', t); if (t.isPlayer) env.float(t, 'DEFLECT', '#b6f0ff', 16);
-      gainSkill(t, 'shields', 2); return 'deflect';
+      gainSkill(t, 'shields', 2); if (t.isPlayer) env.stat(t, 'deflect'); return 'deflect';
     }
     if (t.shielding && front && !o.wall) { dmg *= 1 - SHIP.holdReduce; env.sfx('shieldhit', t); }
     t.shieldT = 0; t.flash = .1;
@@ -240,12 +240,13 @@ export function createSim(env = {}, opts = {}) {
     if (m.armor > 0 && !o.mine) dmg = Math.max(1, dmg - m.armor * .5);
     m.hp -= dmg; m.flash = .08; m.act = true; if (src && src.kind === 'h') m.target = src;
     env.float(m, Math.round(dmg), o.mine ? '#ffb347' : '#ffe8c0', 13);
-    if (m.hp <= 0) killMob(m, src);
+    if (m.hp <= 0) killMob(m, src, o);
     return 'hit';
   }
-  function killMob(m, src) {
+  function killMob(m, src, o = {}) {
     m.dead = true; env.death(m); env.sfx('pop-big', m);
     if (src && src.kind === 'h' && !src.dead) {
+      if (src.isPlayer) env.stat(src, 'kill', { boss: !!m.boss, mine: !!o.mine, type: m.type });
       src.kills++; const pts = mobPoints(m); addScore(src, pts, m);
       src.killProg++; if (src.killProg >= src.killsTo) offerBoon(src);
       if (m.boss) { src.hull = Math.min(src.maxHull, src.hull + 40); src.gun.lvl = Math.min(3, src.gun.lvl + 1); log(src, `${m.name} is destroyed. Your hull is patched and your gun runs hotter.`, '#ffb347'); ann(`${src.name} destroyed ${m.name}`, '#ffb347'); }
@@ -261,7 +262,7 @@ export function createSim(env = {}, opts = {}) {
     for (const m of W.mines) if (m.from === t) m.life = Math.min(m.life, 4);
     const by = src ? src.name : o.wall || 'the void';
     if (src && src.kind === 'h') {
-      src.pk++; const times = src.pkTimes[t.name] || 0; src.pkTimes[t.name] = times + 1; addScore(src, pkPoints(t, times), t);
+      if (src.isPlayer) env.stat(src, 'pk', t); src.pk++; const times = src.pkTimes[t.name] || 0; src.pkTimes[t.name] = times + 1; addScore(src, pkPoints(t, times), t);
       src.killProg += 3; if (src.killProg >= src.killsTo) offerBoon(src);
       const z = zoneOf(t); ann(`${src.name} shot down ${t.name} in the ${ZL[z]} ring (${Math.round(t.x)}, ${Math.round(-t.y)})`, '#ff6a5a');
     }
@@ -271,7 +272,7 @@ export function createSim(env = {}, opts = {}) {
   function addScore(h, pts, at) {
     h.score += pts; const rank = env.score(h, pts) || 0;
     env.float(at, '+' + pts, '#ffd36b', pts >= 500 ? 20 : 15);
-    if (h.isPlayer && rank && rank < (h.bestRank || 11)) { h.bestRank = rank; log(h, rank === 1 ? `You hold #1 on the leaderboard with ${h.score.toLocaleString('en-US')} points!` : `You're #${rank} on the leaderboard.`, '#ffd36b'); if (rank === 1) ann(`${h.name} takes #1 on the leaderboard`, '#ffd36b'); }
+    if (h.isPlayer && rank && rank < (h.bestRank || 11)) { h.bestRank = rank; log(h, rank === 1 ? `You hold #1 on the leaderboard with ${h.score.toLocaleString('en-US')} points!` : `You're #${rank} on the leaderboard.`, '#ffd36b'); if (rank === 1) { ann(`${h.name} takes #1 on the leaderboard`, '#ffd36b'); env.stat(h, 'top1'); } }
   }
   const ann = (s, c) => env.ann(s, c);
 
@@ -452,7 +453,7 @@ export function createSim(env = {}, opts = {}) {
   /* ---------- the world ---------- */
   function populate() { W.mobs = []; for (let z = 0; z < 6; z++) { for (let i = 0; i < ZCOUNT[z]; i++) spawnMob(z); if (z > 0) spawnMob(z, true); } }
   function wipe() {
-    for (const h of players()) log(h, `The wipe is over. Final score: ${h.score.toLocaleString('en-US')}.`, '#ffd36b');
+    for (const h of players()) { log(h, `The wipe is over. Final score: ${h.score.toLocaleString('en-US')}.`, '#ffd36b'); if (!h.dead) env.stat(h, 'survive'); }
     newWorld(); W.t = 0; W.warned = {}; W.shots = []; W.mines = []; W.items = [];
     for (const h of W.humans) { h.kills = h.pk = h.deaths = h.score = 0; h.pkTimes = {}; h.bestRank = 0; launch(h); }
     populate(); env.wiped();

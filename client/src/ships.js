@@ -9,6 +9,9 @@ export const HULL_SHAPES = {
   wing: { body: [[12, 0], [3, -3], [-6, -12], [-3, -3], [-8, 0], [-3, 3], [-6, 12], [3, 3]], trim: [[[-1, -5], [-5, -11], [-3, -6]], [[-1, 5], [-5, 11], [-3, 6]]], cockpit: [4, 0, 2.6, 1.6], jets: [[-7, 0]] },
   saucer: { circle: 10, trim: 'ring', cockpit: [0, 0, 3.2, 3.2], jets: [[-9, -4], [-9, 4]] },
   talon: { body: [[6, 0], [13, -8], [9, -9], [0, -5], [-8, -5], [-6, 0], [-8, 5], [0, 5], [9, 9], [13, 8]], trim: [[[11, -8], [6, -6], [8, -8]], [[11, 8], [6, 6], [8, 8]]], cockpit: [-1, 0, 2.6, 2], jets: [[-7, -3], [-7, 3]] },
+  manta: { body: [[11, 0], [6, -4], [-1, -12], [-7, -11], [-5, -4], [-8, 0], [-5, 4], [-7, 11], [-1, 12], [6, 4]], trim: [[[0, -10], [-5, -10], [-3, -7]], [[0, 10], [-5, 10], [-3, 7]]], cockpit: [4, 0, 2.6, 1.6], jets: [[-7, 0]] },
+  crescent: { body: [[11, -10], [4, -12], [-5, -8], [-9, 0], [-5, 8], [4, 12], [11, 10], [3, 7], [-2, 0], [3, -7]], trim: [[[10, -10], [4, -9], [6, -11]], [[10, 10], [4, 9], [6, 11]]], cockpit: [-4, 0, 2, 2.6], jets: [[-8, -3], [-8, 3]] },
+  hornet: { body: [[14, 0], [8, -3], [2, -4], [-2, -7], [-10, -6], [-7, 0], [-10, 6], [-2, 7], [2, 4], [8, 3]], trim: [[[1, -4.5], [-1, -6.8], [-1, 6.8], [1, 4.5]], [[-4, -6.9], [-6, -6.6], [-6, 6.6], [-4, 6.9]]], cockpit: [6, 0, 2.4, 1.5], jets: [[-8, 0]] },
 };
 const DIRS = 48;
 const cache = new Map();
@@ -17,10 +20,10 @@ const shade = (h, f) => { const [r, g, b] = rgb(h); const c = v => Math.max(0, M
 
 // The ship as a small canvas at angle a (radians), `s` screen pixels per ship unit.
 export function shipSprite(look, a, s, variant = '') {
-  const di = ((Math.round(a / (Math.PI * 2) * DIRS) % DIRS) + DIRS) % DIRS, key = `${look.hull}|${look.color}|${look.trim}|${s}|${di}|${variant}`;
+  const di = ((Math.round(a / (Math.PI * 2) * DIRS) % DIRS) + DIRS) % DIRS, key = `${look.hull}|${look.color}|${look.trim}|${look.glow}|${s}|${di}|${variant}`;
   let c = cache.get(key); if (c) return c;
   const A = art('ship-' + look.hull);
-  c = A ? fromArt(A, look, di, variant) : build(look, di * Math.PI * 2 / DIRS, s, variant);
+  c = A ? fromArt(A, look, di, s, variant) : build(look, di * Math.PI * 2 / DIRS, s, variant);
   if (cache.size > 2000) cache.clear();
   cache.set(key, c); return c;
 }
@@ -61,7 +64,8 @@ function outline(g, size, col) {
 // Aseprite ship art: pure-ish red pixels take the hull colour, green the trim, blue the engine glow,
 // keeping their brightness. Everything else stays as drawn.
 const recolored = new Map();
-function fromArt(A, look, di, variant) {
+// Art is drawn 24 px = 24 ship units (one ship), then scaled to the zoom like the built-in hulls.
+function fromArt(A, look, di, s, variant) {
   const key = A.key + look.color + look.trim + look.glow + variant;
   let base = recolored.get(key);
   if (!base) {
@@ -76,8 +80,8 @@ function fromArt(A, look, di, variant) {
     }
     g.putImageData(d, 0, 0); recolored.set(key, base);
   }
-  const fi = frameAt(A, resolveTag(A, ['idle']), 0), f = A.frames[fi], size = Math.ceil(Math.hypot(f.w, f.h)) + 2, c = document.createElement('canvas'); c.width = c.height = size;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.translate(size / 2, size / 2); g.rotate(di * Math.PI * 2 / DIRS);
+  const k = s * 24 / Math.max(A.w, A.h), fi = frameAt(A, resolveTag(A, ['idle']), 0), f = A.frames[fi], size = Math.ceil(Math.hypot(A.w, A.h) * k) + 2, c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; g.translate(size / 2, size / 2); g.rotate(di * Math.PI * 2 / DIRS); g.scale(k, k);
   g.drawImage(base, f.x, f.y, f.w, f.h, -A.w / 2 + f.ox, -A.h / 2 + f.oy, f.w, f.h);
   crisp(g, size);
   return c;

@@ -69,7 +69,7 @@ No classes and no stats. A new pilot spends **100 points** across five skills, *
 - **Shields** take damage first. They recharge after 2.5 s without being hit (less with Shields skill) at 5 + Shields × 0.15 a second.
 - **Brace shields** (F, hold): covers the front 75° each side, takes 75% off hits from there, 10 energy a second. Shields don't recharge while braced.
 - **Deflect** (tap F just before a hit): within 0.2 s (+ Shields × 0.0012) of pressing, a hit from the front is turned back. Shots fly back at whoever fired, for 1.5× damage. Rammers are shoved away and stunned. Walls and mines can't be deflected.
-- **Customize** in the hangar: hull shape (Dart, Arrowhead, Swallow, Saucer, Talon), hull colour, trim colour and engine glow. More hulls, paints and effects will be unlocks later.
+- **Customize** in the hangar: hull shape, hull colour, trim colour and engine glow. Most are unlocked with experience (below).
 
 ## 6. Guns, mines and power-ups
 
@@ -142,7 +142,38 @@ Every few kills (8, then 3 more each time; a pilot kill counts 3) pick one of th
 
 Every two hours the rings collapse and reform: new layout, new gates, all ships relaunched, gear, boons and scores reset. Skills stay. Warnings at 10, 5 and 1 minute.
 
-## 13. Controls
+## 13. Experience and unlocks
+
+Hulls and colours are earned; they never change how a ship flies. Named pilots keep XP, levels and
+unlocks for good, through wipes. Guests earn nothing and fly the starter set.
+
+- **Starter set:** the Dart and Arrowhead hulls and 3 hull colours, 3 trims and 3 engine glows.
+- **XP:** every point you score is also XP. Reaching a ring for the first time in a wipe adds
+  20 / 40 / 70 / 110 / 160 XP (rings 60 to 100), and still flying when the rings collapse adds 150.
+- **Levels 1–20:** level *L* needs 30 × (*L* − 1)^1.9 XP in total (level 2 at 30, level 5 at 418,
+  level 10 at 1,951, level 20 at 8,068). Most levels unlock one or two items; the Swallow comes at 3,
+  the Saucer at 6, the Talon at 10 and the Hornet at 20.
+- **Feats** unlock the rarest items:
+
+| Feat | How | Unlocks |
+|---|---|---|
+| Into the Drift / Bone Collector / Hive Mind | Reach the 70 / 80 / 90 ring | Violet Drift / Bone / Hive Green hull colour |
+| Into the Maw | Reach the 100 ring | Maw Red hull colour and Event Horizon glow |
+| Giant Killer | Destroy a miniboss | Manta hull |
+| Monster Hunter | Destroy 10 minibosses | Crescent hull |
+| Ace | Shoot down 5 pilots | Blood trim |
+| Minelayer | Kill 50 aliens with mines | Fuse Amber trim |
+| Mirror Shield | Deflect 25 shots | Mirror glow |
+| Pinball | Bounce off bouncy walls or buoys 100 times | Bubblegum glow |
+| Last Light | Be flying when the rings collapse | Ember glow |
+| Champion | Score 5,000 points in one wipe | Champion Gold hull colour |
+
+The full table is in `shared/unlocks.js`. Locked items show dimmed in the hangar; select one to see
+how to earn it. New unlocks get an amber dot until you've seen them. Pilots made before unlocks
+existed keep whatever their ship already wore. Today this is kept in your browser with the pilot;
+when online play goes live, the server will keep it, like skills.
+
+## 14. Controls
 
 | Action | Keyboard and mouse | Controller |
 |---|---|---|

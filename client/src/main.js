@@ -5,6 +5,7 @@ import { TAU, rnd, clamp, hyp, angDiff, hash, ZL, RAD, WALL_T, GATE_W, ZNAME, ZD
 import { createSim, validateLaunch, cleanLook, SHIP, TRAP, gunDamage, gunCooldown, WIPE_SECONDS } from '../../shared/sim.js';
 import { wallSurface, inGate, queryObs } from '../../shared/geo.js';
 import { hofRecord, hofClean } from '../../shared/scores.js';
+import { levelFor, xpFor, MAX_LEVEL, RING_XP, SURVIVE_XP, STARTER, FEATS, HOW, COLOR_NAMES, freshStats, unlockedSet, featsDone, fitLook, itemName } from '../../shared/unlocks.js';
 import { art, firstArt, frameAt, drawFrame, resolveTag } from './art.js';
 import { shipSprite, jetPoints } from './ships.js';
 import { createInput } from './input.js';
@@ -79,6 +80,7 @@ function sfx(n, e) {
     case 'fit': tone(330, t, .08, 'square', .1); tone(440, t + .07, .1, 'square', .1); break;
     case 'lunge': noise(t, .25, .2, 800, 1.5, 2500); break;
     case 'brood': noise(t, .4, .2, 400, 3, 900); break;
+    case 'levelup': [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * .09, .22, 'square', .09)); break;
   }
 }
 // Music: slow chords that grow stranger the further out you are.
@@ -143,17 +145,44 @@ function assist(P, a) { // a light pull toward the nearest enemy close to where 
 /* ---------- starting a game ---------- */
 function start(p) {
   prof = p;
-  G = { t: 0, P: null, cam: { x: 0, y: 0 }, fx: [], parts: [], texts: [], logs: [], banner: null, shake: 0, deathT: 0, showMap: false, memo: {}, reticle: null };
+  G = { t: 0, P: null, visited: new Set([0]), cam: { x: 0, y: 0 }, fx: [], parts: [], texts: [], logs: [], banner: null, shake: 0, deathT: 0, showMap: false, memo: {}, reticle: null };
   sim = createSim({
     log: (h, s, c) => clog(s, c), ann: (s, c) => { G.banner = { s, c, t: G.t }; if (G.P) clog(s, c); }, fx: f => G.fx.push({ ...f, t0: G.t }), sfx, float: floatText, death: onDeath,
-    died: (h, by) => { G.deathT = 2.2; G.killer = by; }, wiped: () => { G.memo = {}; G.decor = null; }, hit: (t, d) => { if (t === G.P) { if (settings.shake) G.shake = Math.min(12, G.shake + d * .4); rumble(.3 + Math.min(.7, d / 30), 120); } },
-    score: h => { if (!h.isPlayer) return 0; const r = hofRecord(HOF, h, sim.W.wipeId); if (r) store.set('sb.hof', HOF); return r; }, stat: (h, k) => { if (k === 'boon' && h === G.P) openPick(h.pendingBoon); },
+    died: (h, by) => { G.deathT = 2.2; G.killer = by; }, wiped: () => { G.memo = {}; G.decor = null; G.visited = new Set([0]); }, hit: (t, d) => { if (t === G.P) { if (settings.shake) G.shake = Math.min(12, G.shake + d * .4); rumble(.3 + Math.min(.7, d / 30), 120); } },
+    score: (h, pts) => { if (!h.isPlayer) return 0; if (h === G.P && pts > 0) progress(() => { prof.xp += pts; prof.stats.best = Math.max(prof.stats.best || 0, h.score); }); const r = hofRecord(HOF, h, sim.W.wipeId); if (r) store.set('sb.hof', HOF); return r; },
+    stat: (h, k, arg) => { if (h !== G.P) return; if (k === 'boon') openPick(h.pendingBoon); else pilotStat(k, arg); },
     fast: () => settings.fast,
   }, { bots: 4, diff: () => DIFF[settings.diff].m });
   const P = G.P = sim.addPlayer({ name: p.name, guest: p.guest, skills: p.skills, look: p.look });
   if (!p.guest) P.skills = p.skills; // the profile keeps rising skills as you play
   G.cam.x = P.x; G.cam.y = P.y;
   state = 'play'; hideAll(); clog(ZDESC[0], '#9fb4d8');
+}
+/* ---------- experience and unlocks (named pilots only; guests earn nothing) ---------- */
+function progress(fn) {
+  if (!prof || prof.guest || !G?.P) return;
+  const had = unlockedSet(prof), feats0 = featsDone(prof), lvl0 = levelFor(prof.xp);
+  fn();
+  const lvl = levelFor(prof.xp);
+  if (lvl > lvl0) { G.banner = { s: `Level ${lvl}!`, c: '#ffd36b', t: G.t }; clog(`You reach pilot level ${lvl}.`, '#ffd36b'); sfx('levelup'); }
+  for (const id of featsDone(prof)) if (!feats0.includes(id)) { const f = FEATS.find(f => f.id === id); G.banner = { s: `Feat: ${f.n}`, c: '#ff9ad5', t: G.t }; clog(`Feat earned: ${f.n} (${f.d.toLowerCase()}).`, '#ff9ad5'); sfx('levelup'); }
+  for (const k of unlockedSet(prof)) if (!had.has(k)) clog(`Unlocked ${itemName(k)}. Find it in the hangar.`, '#9fe8ff');
+  G.P.dirty = true;
+}
+function pilotStat(k, arg) {
+  progress(() => {
+    const st = prof.stats;
+    if (k === 'bounce') st.bounces++;
+    else if (k === 'deflect') st.deflects++;
+    else if (k === 'pk') st.pk++;
+    else if (k === 'kill') { st.kills++; if (arg?.boss) st.bosses++; if (arg?.mine) st.mineKills++; }
+    else if (k === 'survive') { st.survived++; prof.xp += SURVIVE_XP; clog(`You were still flying when the rings collapsed: +${SURVIVE_XP} XP.`, '#ffd36b'); }
+  });
+}
+// The first time you reach each ring in a wipe earns a bonus.
+function ringCheck() {
+  const P = G.P; if (P.dead) return; const z = zoneOf(P); if (G.visited.has(z)) return; G.visited.add(z);
+  progress(() => { prof.xp += RING_XP[z]; prof.stats.ring = Math.max(prof.stats.ring, z); clog(`First time in the ${ZL[z]} ring this wipe: +${RING_XP[z]} XP.`, '#ffd36b'); });
 }
 function hideAll() { for (const id of ['#title', '#hangar', '#pick', '#dead', '#menu', '#sheet', '#board', '#hofScr', '#controls', '#osk']) $(id).hidden = true; }
 function clog(s, c = '#dbe8ff') { if (!G) return; G.logs.push({ s, c, t: G.t }); if (G.logs.length > 7) G.logs.shift(); }
@@ -398,6 +427,7 @@ function drawHUD() {
   const z = zoneOf(P); text(`${ZNAME[z]} · ${ZL[z]}`, W / 2, pad + 20, 24, ZCOL[z].glow, 'center', 'Audiowide');
   text(`The rings collapse in ${fmtT(sim.W.wipeAt - sim.W.t)}`, W / 2, pad + 42, 18, '#8895b0', 'center');
   text(`Score ${fmtN(P.score)}`, W - pad, pad + 22, 26, '#ffd36b', 'right'); text(`Kills ${P.kills} · Pilots ${P.pk} · Lost ${P.deaths}`, W - pad, pad + 42, 18, '#9fb4d8', 'right');
+  if (prof && !prof.guest) { const lv = levelFor(prof.xp); text(lv >= MAX_LEVEL ? `Level ${lv} · ${fmtN(prof.xp)} XP` : `Level ${lv} · ${fmtN(prof.xp - xpFor(lv))}/${fmtN(xpFor(lv + 1) - xpFor(lv))} XP`, W - pad, pad + 76, 16, '#c9b38a', 'right'); }
   const bw = 150; mctx.fillStyle = '#0a1228'; mctx.fillRect(W - pad - bw, pad + 50, bw, 6); mctx.fillStyle = '#ffb347'; mctx.fillRect(W - pad - bw, pad + 50, bw * P.killProg / P.killsTo, 6); text(`Boon ${P.killProg}/${P.killsTo}`, W - pad - bw - 8, pad + 57, 16, '#c9a070', 'right');
   if (G.banner && G.t - G.banner.t < 5) { mctx.globalAlpha = clamp(5 - (G.t - G.banner.t), 0, 1); text(G.banner.s, W / 2, pad + 76, 22, G.banner.c, 'center'); mctx.globalAlpha = 1; }
   const boss = sim.W.mobs.find(m => m.boss && seen(m)); if (boss) { const w = Math.min(420, W * .5); text(boss.name, W / 2, H - 70, 20, '#ff9a5a', 'center'); mctx.fillStyle = '#200a10'; mctx.fillRect(W / 2 - w / 2, H - 62, w, 8); mctx.fillStyle = '#ff7a2a'; mctx.fillRect(W / 2 - w / 2, H - 62, w * boss.hp / boss.maxHp, 8); }
@@ -438,7 +468,7 @@ function frame(now) {
     IN.poll(dt); music(dt);
     if (state === 'play' && G) {
       const paused = !$('#menu').hidden || !$('#pick').hidden || !$('#controls').hidden || (!$('#hangar').hidden && !G.P.dead);
-      if (!paused) { G.P.input = readInput(); sim.update(dt); G.t += dt; }
+      if (!paused) { G.P.input = readInput(); sim.update(dt); G.t += dt; if (G.P) ringCheck(); }
       if (G.deathT > 0) { G.deathT -= dt; if (G.deathT <= 0) openDead(); }
       if (!G.P.guest && G.P.dirty && Math.floor(G.t) % 5 === 0) { saveProf(); G.P.dirty = false; }
       render(dt);
@@ -488,19 +518,28 @@ requestAnimationFrame(frame);
 /* ---------- profiles and the title screen ---------- */
 const HOF = hofClean(store.get('sb.hof', []));
 const profiles = () => store.get('sb.profiles', {});
-function saveProf() { if (!prof || prof.guest) return; const all = profiles(); all[prof.name] = { name: prof.name, skills: prof.skills, look: prof.look }; store.set('sb.profiles', all); }
+function saveProf() { if (!prof || prof.guest) return; const all = profiles(); all[prof.name] = { name: prof.name, skills: prof.skills, look: prof.look, xp: prof.xp, stats: prof.stats, granted: prof.granted, seen: prof.seen }; store.set('sb.profiles', all); }
+// Pilots made before unlocks existed keep whatever their ship already wore.
+function migrate(p) {
+  p = { ...p }; p.look = cleanLook(p.look);
+  if (typeof p.xp !== 'number') { p.xp = 0; const st = new Set(STARTER); p.granted = [`hull:${p.look.hull}`, `color:${p.look.color}`, `trim:${p.look.trim}`, `glow:${p.look.glow}`].filter(k => !st.has(k)); }
+  p.stats = { ...freshStats(), ...(p.stats || {}) }; p.granted = p.granted || [];
+  if (!Array.isArray(p.seen)) p.seen = [...unlockedSet(p)];
+  p.look = fitLook(p.look, p); return p;
+}
+const newUnlocks = p => { const seen = new Set(p.seen || []); return [...unlockedSet(p)].filter(k => !seen.has(k)); };
 let delArmed = null;
 function renderTitle() {
   const all = Object.values(profiles());
-  $('#profiles').innerHTML = all.length ? all.map(p => `<div class="prof"><button class="pl" data-p="${esc(p.name)}"><span>${esc(p.name)}</span><small>${esc(topSkills({ skills: p.skills }))}</small></button><button data-del="${esc(p.name)}" aria-label="Delete ${esc(p.name)}">${delArmed === p.name ? 'Sure?' : '×'}</button></div>`).join('') : '<p class="dim small">No pilots yet. Name one to start.</p>';
+  $('#profiles').innerHTML = all.length ? all.map(migrate).map(p => { const nu = newUnlocks(p).length; return `<div class="prof"><button class="pl" data-p="${esc(p.name)}"><span>${esc(p.name)} <small>Lv ${levelFor(p.xp)}${nu ? ` · <em class="newtag">${nu} new</em>` : ''}</small></span><small>${esc(topSkills({ skills: p.skills }))}</small></button><button data-del="${esc(p.name)}" aria-label="Delete ${esc(p.name)}">${delArmed === p.name ? 'Sure?' : '×'}</button></div>`; }).join('') : '<p class="dim small">No pilots yet. Name one to start.</p>';
   renderHof(); syncPrompts();
 }
 $('#profiles').addEventListener('click', e => {
   const d = e.target.closest('[data-del]'); if (d) { if (delArmed === d.dataset.del) { const all = profiles(); delete all[d.dataset.del]; store.set('sb.profiles', all); delArmed = null; } else delArmed = d.dataset.del; renderTitle(); return; }
-  const b = e.target.closest('[data-p]'); if (!b) return; const p = profiles()[b.dataset.p]; if (p) openHangar({ ...p, look: cleanLook(p.look) }, 'pilot');
+  const b = e.target.closest('[data-p]'); if (!b) return; const p = profiles()[b.dataset.p]; if (p) openHangar(migrate(p), 'pilot');
 });
-$('#newProf').addEventListener('submit', e => { e.preventDefault(); const name = $('#pname').value.trim().slice(0, 16); if (!name) return; if (profiles()[name]) { $('#pname').value = ''; $('#pname').placeholder = 'That name is taken'; return; } openHangar({ name, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK } }, 'new'); });
-$('#guestBtn').onclick = () => openHangar({ name: 'Guest' + Math.floor(100 + Math.random() * 900), guest: true, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK, color: HULL_COLORS[Math.floor(Math.random() * HULL_COLORS.length)] } }, 'guest');
+$('#newProf').addEventListener('submit', e => { e.preventDefault(); const name = $('#pname').value.trim().slice(0, 16); if (!name) return; if (profiles()[name]) { $('#pname').value = ''; $('#pname').placeholder = 'That name is taken'; return; } openHangar({ name, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK }, xp: 0, stats: freshStats(), granted: [], seen: [...STARTER] }, 'new'); });
+$('#guestBtn').onclick = () => openHangar({ name: 'Guest' + Math.floor(100 + Math.random() * 900), guest: true, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK, color: STARTER.filter(k => k.startsWith('color:')).map(k => k.slice(6))[Math.floor(Math.random() * 3)] } }, 'guest');
 for (const el of document.querySelectorAll('.ver')) el.textContent = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 function showTitle() { state = 'title'; sim = null; G = null; hideAll(); $('#title').hidden = false; renderTitle(); }
 
@@ -510,10 +549,22 @@ function openHangar(p, mode) {
   hang = JSON.parse(JSON.stringify(p)); hangMode = mode; hideAll(); $('#hangar').hidden = false;
   $('#hangarTitle').textContent = mode === 'new' ? `New pilot: ${hang.name}` : mode === 'guest' ? `${hang.name} (guest)` : mode === 'refit' ? 'Hangar' : hang.name;
   $('#launchBtn').textContent = mode === 'refit' ? 'Relaunch' : 'Launch';
-  $('#hulls').innerHTML = Object.entries(HULLS).map(([k, h]) => `<button data-h="${k}" aria-pressed="${hang.look.hull === k}" title="${esc(h.d)}">${esc(h.n)}</button>`).join('');
-  const sw = (id, list, key) => { $(id).innerHTML = list.map(c => `<button class="sw" data-k="${key}" data-c="${c}" style="background:${c}" aria-label="${c}" aria-pressed="${hang.look[key] === c}"></button>`).join(''); };
+  renderLooks(); renderSkills(); previewT = 0;
+  // everything on show is now seen: the 'new' dots clear next time
+  if (!hang.guest && hangMode !== 'new') { const p = hangMode === 'refit' ? prof : hang; p.seen = [...unlockedSet(p)]; if (hangMode === 'refit') saveProf(); else { const all = profiles(); if (all[p.name]) { all[p.name].seen = p.seen; store.set('sb.profiles', all); } } }
+}
+// Hulls and colours: unlocked ones to pick, locked ones dimmed with how to earn them.
+function renderLooks() {
+  const p = hang.guest ? null : hang, u = unlockedSet(p), seen = new Set(hang.seen || []);
+  const cls = k => (u.has(k) ? '' : ' locked') + (u.has(k) && hang.seen && !seen.has(k) ? ' fresh' : '');
+  const tip = (k, name) => u.has(k) ? name : `${name}: locked. ${HOW[k]?.text || ''}`;
+  $('#hulls').innerHTML = Object.entries(HULLS).map(([k, h]) => `<button class="${cls('hull:' + k)}" data-h="${k}" aria-pressed="${hang.look.hull === k}" title="${esc(tip('hull:' + k, `${h.n}. ${h.d}`))}">${esc(h.n)}</button>`).join('');
+  const sw = (id, list, key) => { $(id).innerHTML = list.map(c => { const k = `${key}:${c}`; return `<button class="sw${cls(k)}" data-k="${key}" data-c="${c}" style="background:${c}" title="${esc(tip(k, COLOR_NAMES[c] || c))}" aria-label="${esc(tip(k, COLOR_NAMES[c] || c))}" aria-pressed="${hang.look[key] === c}"></button>`; }).join(''); };
   sw('#swColor', HULL_COLORS, 'color'); sw('#swTrim', TRIM_COLORS, 'trim'); sw('#swGlow', GLOW_COLORS, 'glow');
-  renderSkills(); previewT = 0;
+  const lv = levelFor(hang.xp || 0), next = Object.keys(HOW).filter(k => HOW[k].level === lv + 1).map(itemName);
+  $('#xpRow').innerHTML = hang.guest ? 'Guests can only fly the starter ships. Make a pilot to earn more hulls and colours.'
+    : `<b>Level ${lv}</b> · ${fmtN(hang.xp)} XP${lv < MAX_LEVEL ? ` · ${fmtN(xpFor(lv + 1) - hang.xp)} to level ${lv + 1}${next.length ? ` (${esc(next.join(', '))})` : ''}` : ''}<div class="bar"><i style="width:${lv >= MAX_LEVEL ? 100 : clamp((hang.xp - xpFor(lv)) / (xpFor(lv + 1) - xpFor(lv)) * 100, 0, 100)}%"></i></div>`;
+  $('#unlockNote').textContent = `${u.size} of ${Object.keys(HOW).length} unlocked. Dim ones are locked: hover or select one to see how to earn it.`;
 }
 function renderSkills() {
   const edit = hangMode === 'new', used = SKILLS.reduce((a, s) => a + hang.skills[s], 0);
@@ -529,14 +580,18 @@ $('#skillSliders').addEventListener('input', e => {
   e.target.parentElement.querySelector('b').textContent = hang.skills[s]; const used = SKILLS.reduce((a, k) => a + hang.skills[k], 0); $('#ptsLeft').textContent = `${NEW_POINTS - used} left`; $('#launchBtn').disabled = used !== NEW_POINTS;
 });
 $('#hangar').addEventListener('click', e => {
-  const h = e.target.closest('[data-h]'); if (h) { hang.look.hull = h.dataset.h; document.querySelectorAll('#hulls button').forEach(b => b.setAttribute('aria-pressed', b === h)); return; }
-  const c = e.target.closest('[data-c]'); if (c) { hang.look[c.dataset.k] = c.dataset.c; c.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === c)); }
+  const b = e.target.closest('[data-h],[data-c]'); if (!b) return;
+  const k = b.dataset.h ? 'hull:' + b.dataset.h : `${b.dataset.k}:${b.dataset.c}`, name = b.dataset.h ? HULLS[b.dataset.h].n : COLOR_NAMES[b.dataset.c] || b.dataset.c;
+  if (b.classList.contains('locked')) { $('#unlockNote').textContent = `${name} is locked. ${HOW[k]?.text || ''}${hang.guest ? ' (named pilots only)' : ''}.`; return; }
+  if (b.dataset.h) hang.look.hull = b.dataset.h; else hang.look[b.dataset.k] = b.dataset.c;
+  b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); b.classList.remove('fresh');
+  $('#unlockNote').textContent = name;
 });
 $('#hangarBack').onclick = () => { if (hangMode === 'refit') { $('#hangar').hidden = true; openDead(); } else showTitle(); };
 $('#launchBtn').onclick = () => {
-  if (hangMode === 'refit') { prof.look = hang.look; G.P.look = hang.look; saveProf(); $('#hangar').hidden = true; sim.act(G.P, 'respawn'); return; }
+  if (hangMode === 'refit') { hang.look = fitLook(hang.look, prof); prof.look = hang.look; G.P.look = hang.look; saveProf(); $('#hangar').hidden = true; sim.act(G.P, 'respawn'); return; }
   if (hangMode === 'new') hang.skills = validateLaunch(hang.skills);
-  hang.look = cleanLook(hang.look);
+  hang.look = fitLook(cleanLook(hang.look), hang.guest ? null : hang);
   if (!hang.guest) { prof = hang; saveProf(); }
   start(hang);
 };
@@ -595,11 +650,13 @@ function renderSheet() {
   const P = G.P, z = zoneOf(P), cap = ZL[z];
   const sk = SKILLS.map(s => `<div class="skrow"><span>${esc(SKN[s])}</span><b>${P.skills[s].toFixed(1)}</b></div><div class="bar"><i style="width:${P.skills[s]}%"></i><u style="left:${cap}%"></u></div>`).join('');
   const boons = Object.entries(P.bn).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet';
-  $('#sheet').innerHTML = `<h2>${esc(P.name)}</h2><p class="dim small">Skills can rise to ${cap} in this ring (the orange mark).</p>${sk}
+  const lv = prof && !prof.guest ? levelFor(prof.xp) : 0;
+  $('#sheet').innerHTML = `<h2>${esc(P.name)}</h2>${lv ? `<p class="small" style="color:#c9b38a">Pilot level ${lv} · ${fmtN(prof.xp)} XP${lv < MAX_LEVEL ? `, ${fmtN(xpFor(lv + 1) - prof.xp)} to the next level` : ''}</p>` : ''}<p class="dim small">Skills can rise to ${cap} in this ring (the orange mark).</p>${sk}
   <h3>Ship</h3><div class="skrow"><span>Thrust</span><b>${Math.round(SHIP.thrust(P))}</b></div><div class="skrow"><span>Top speed</span><b>${Math.round(SHIP.vmax(P))}</b></div><div class="skrow"><span>Brakes</span><b>${Math.round(SHIP.brake(P))}</b></div>
   <div class="skrow"><span>Shields</span><b>${Math.round(SHIP.maxShield(P))}</b></div><div class="skrow"><span>Deflect window</span><b>${(SHIP.deflectWindow(P) * 1000).toFixed(0)} ms</b></div><div class="skrow"><span>Sensor range</span><b>${Math.round(sensorRange(P))}</b></div>
   <h3>Weapons</h3><div class="skrow"><span>${esc(gunName(P.gun))}</span><b>${gunDamage(P, P.gun).toFixed(1)} dmg · ${(1 / gunCooldown(P, P.gun)).toFixed(1)}/s</b></div><div class="skrow"><span>Mines</span><b>${TRAP.max(P)} × ${Math.round(TRAP.dmg(P))} dmg</b></div>
-  <h3>Boons</h3><p class="small">${esc(boons)}</p><p class="dim small">${esc(IN.label('sheet'))} to close</p>`;
+  <h3>Boons</h3><p class="small">${esc(boons)}</p>
+  ${prof && !prof.guest ? `<h3>Feats</h3>${FEATS.map(f => { const done = featsDone(prof).includes(f.id); return `<p class="small feat${done ? ' done' : ''}">${done ? '★' : '☆'} ${esc(f.n)}<br><span class="dim">${esc(f.d)}</span></p>`; }).join('')}` : ''}<p class="dim small">${esc(IN.label('sheet'))} to close</p>`;
 }
 let boardTab = 'wipe';
 function renderBoard() {
