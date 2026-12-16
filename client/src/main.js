@@ -12,7 +12,7 @@ import { createInput } from './input.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-const settings = Object.assign({ music: true, sfx: true, shake: true, fast: false, diff: 1, aimAssist: true, rumble: true }, store.get('sb.settings', {}));
+const settings = Object.assign({ music: true, sfx: true, shake: true, fast: false, diff: 1, aimAssist: true, rumble: true, zoom: 1 }, store.get('sb.settings', {}));
 const saveSettings = () => store.set('sb.settings', settings);
 const fmtN = n => Math.round(n || 0).toLocaleString('en-US');
 const fmtT = s => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -22,7 +22,12 @@ const cv = $('#cv'), mctx = cv.getContext('2d');
 const low = document.createElement('canvas'), lctx = low.getContext('2d');
 const fog = document.createElement('canvas'), fctx = fog.getContext('2d');
 let W = 0, H = 0, DPR = 1, PIX = 2, LW = 0, LH = 0, ctx = lctx;
-const S = .75; // low-res pixels per world unit
+// Zoom: low-res pixels per world unit. Smaller is further out (more of space on screen).
+const ZOOMS = [.4, .5, .6, .75];
+let S = ZOOMS[clamp(settings.zoom ?? 1, 0, ZOOMS.length - 1)];
+function setZoom(i) { settings.zoom = clamp(i, 0, ZOOMS.length - 1); S = ZOOMS[settings.zoom]; saveSettings(); const z = document.querySelector('#optZoom'); if (z) z.value = settings.zoom; }
+cv.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); setZoom(settings.zoom + (e.deltaY > 0 ? -1 : 1)); }, { passive: false });
+addEventListener('keydown', e => { if (state !== 'play' || e.target.closest?.('input,textarea')) return; if (e.key === '-' || e.key === '_') setZoom(settings.zoom - 1); else if (e.key === '=' || e.key === '+') setZoom(settings.zoom + 1); });
 function resize() {
   DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   PIX = Math.max(2, Math.round(Math.min(W, H * 1.3) / 420)); LW = Math.ceil(W / PIX); LH = Math.ceil(H / PIX);
@@ -200,9 +205,11 @@ function drawWalls() {
     const R = RAD[i]; if (Math.abs(cr - R) > view) continue;
     const span = Math.min(Math.PI, view / Math.max(1, R) * 1.2), a0 = ca - span, a1 = ca + span, w = WALL_T * S;
     for (const seg of geo.walls[i]) {
-      // overlap of this segment with the visible arc (angles can wrap)
+      // overlap of this segment with the visible arc. Segment angles can run past a full turn,
+      // so bring the start into 0..2π first; then one turn either way covers every case.
+      const b0 = seg.a0 - Math.floor(seg.a0 / TAU) * TAU, b1 = b0 + (seg.a1 - seg.a0);
       for (const k of [-TAU, 0, TAU]) {
-        const s0 = Math.max(seg.a0 + k, a0), s1 = Math.min(seg.a1 + k, a1); if (s1 <= s0) continue;
+        const s0 = Math.max(b0 + k, a0), s1 = Math.min(b1 + k, a1); if (s1 <= s0) continue;
         wallArc(ox, oy, R * S, s0, s1, w, seg.s, i);
       }
     }
@@ -238,14 +245,14 @@ function wallArc(ox, oy, r, a0, a1, w, s, ring) {
 // Obstacles: rendered once each (from Aseprite art obs-<kind> if drawn), then animated bits drawn live.
 const OBC = new Map();
 function obsSprite(o) {
-  let c = OBC.get(o); if (c) return c;
-  const A = art('obs-' + o.k); const R = o.r * S, size = Math.ceil(R * 2 + 6); c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), m = size / 2;
+  let c = OBC.get(o); if (c && c.s === S) return c;
+  const A = art('obs-' + o.k); const R = o.r * S, size = Math.ceil(R * 2 + 6); c = document.createElement('canvas'); c.s = S; c.width = c.height = size; const g = c.getContext('2d'), m = size / 2;
   if (A) { const fi = A.tags.idle ? 0 : Math.floor(o.v * A.frames.length); drawFrame(g, A, fi, m, m, R * 2 / A.w, { anchor: 'center' }); OBC.set(o, c); return c; }
   const lump = (n, f, col, dark) => { g.fillStyle = col; g.beginPath(); for (let k = 0; k < n; k++) { const a = k / n * TAU, rr = R * (f + (1 - f) * hash(o.id, k)); const x = m + Math.cos(a) * rr, y = m + Math.sin(a) * rr; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fill(); if (dark) { g.fillStyle = dark; for (let k = 0; k < 4; k++) { const a = hash(o.id, k + 9) * TAU, rr = R * .5 * hash(k, o.id); g.beginPath(); g.arc(m + Math.cos(a) * rr, m + Math.sin(a) * rr, Math.max(1, R * .15 * hash(o.id + k, 3)), 0, TAU); g.fill(); } } };
   switch (o.k) {
     case 'rock': lump(11, .72, ['#5a5450', '#4a4640', '#625a4e'][o.id % 3], 'rgba(0,0,0,.35)'); g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(m - R * .5, m - R * .55, R * .4, 1); break;
     case 'crate': g.fillStyle = '#4a5466'; g.fillRect(m - R * .75, m - R * .75, R * 1.5, R * 1.5); g.fillStyle = '#d0a03a'; for (let k = -1; k <= 1; k += 2) g.fillRect(m - R * .75, m + k * R * .45, R * 1.5, 1); g.strokeStyle = '#2a3040'; g.strokeRect(m - R * .75 + .5, m - R * .75 + .5, R * 1.5 - 1, R * 1.5 - 1); break;
-    case 'buoy': g.fillStyle = '#3a2440'; g.beginPath(); g.arc(m, m, R, 0, TAU); g.fill(); g.strokeStyle = '#ff6ad5'; g.lineWidth = 2; g.beginPath(); g.arc(m, m, R * .75, 0, TAU); g.stroke(); break;
+    case 'buoy': g.fillStyle = '#4a2a52'; g.beginPath(); g.arc(m, m, R, 0, TAU); g.fill(); g.strokeStyle = '#ff6ad5'; g.lineWidth = 2; g.beginPath(); g.arc(m, m, Math.max(1, R - 1), 0, TAU); g.stroke(); g.fillStyle = '#ffb8ec'; g.fillRect(Math.round(m) - 1, Math.round(m) - 1, 2, 2); break;
     case 'crystal': { g.fillStyle = '#1e5a6a'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + o.v, rr = k % 2 ? R * .45 : R * (.8 + .2 * hash(o.id, k)); const x = m + Math.cos(a) * rr, y = m + Math.sin(a) * rr; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fill(); g.fillStyle = '#7ff3ff'; g.fillRect(m - 1, m - R * .4, 2, R * .8); break; }
     case 'well': g.fillStyle = '#05060a'; g.beginPath(); g.arc(m, m, R, 0, TAU); g.fill(); g.strokeStyle = '#3a4352'; g.lineWidth = 2; g.stroke(); break;
     case 'wreck': lump(9, .55, '#3a3e44', 'rgba(0,0,0,.4)'); g.fillStyle = '#9cff7a'; for (let k = 0; k < 4; k++) g.fillRect(m + (hash(o.id, k) - .5) * R, m + (hash(k, o.id) - .5) * R * .6, 1, 1); break;
@@ -494,6 +501,7 @@ $('#profiles').addEventListener('click', e => {
 });
 $('#newProf').addEventListener('submit', e => { e.preventDefault(); const name = $('#pname').value.trim().slice(0, 16); if (!name) return; if (profiles()[name]) { $('#pname').value = ''; $('#pname').placeholder = 'That name is taken'; return; } openHangar({ name, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK } }, 'new'); });
 $('#guestBtn').onclick = () => openHangar({ name: 'Guest' + Math.floor(100 + Math.random() * 900), guest: true, skills: Object.fromEntries(SKILLS.map(s => [s, 20])), look: { ...DEFAULT_LOOK, color: HULL_COLORS[Math.floor(Math.random() * HULL_COLORS.length)] } }, 'guest');
+$('#ver').textContent = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 function showTitle() { state = 'title'; sim = null; G = null; hideAll(); $('#title').hidden = false; renderTitle(); }
 
 /* ---------- the hangar: your ship's look, and a new pilot's skills ---------- */
@@ -564,7 +572,7 @@ $('#giveUpBtn').onclick = () => { saveProf(); showTitle(); };
 function openMenu() {
   $('#menu').hidden = false; IN.release(); $('#sheet').hidden = $('#board').hidden = true;
   $('#diffSeg').innerHTML = DIFF.map((d, i) => `<button data-d="${i}" aria-pressed="${settings.diff === i}">${d.n}</button>`).join('');
-  $('#optMusic').checked = settings.music; $('#optSfx').checked = settings.sfx; $('#optShake').checked = settings.shake; $('#optFast').checked = settings.fast;
+  $('#optMusic').checked = settings.music; $('#optSfx').checked = settings.sfx; $('#optShake').checked = settings.shake; $('#optFast').checked = settings.fast; $('#optZoom').value = settings.zoom ?? 1;
   $('#wipeNote').textContent = `The rings collapse in ${fmtT(sim.W.wipeAt - sim.W.t)}. Skills stay; ship, gear, boons and score reset.`;
   syncPrompts(); $('#resumeBtn').focus();
 }
@@ -573,11 +581,12 @@ $('#resumeBtn').onclick = closeMenu;
 $('#quitBtn').onclick = () => { saveProf(); showTitle(); };
 $('#wipeBtn').onclick = () => { sim.wipe(); closeMenu(); };
 $('#diffSeg').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; settings.diff = +b.dataset.d; saveSettings(); document.querySelectorAll('#diffSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+$('#optZoom').addEventListener('input', e => setZoom(+e.target.value));
 for (const [id, k] of [['#optMusic', 'music'], ['#optSfx', 'sfx'], ['#optShake', 'shake'], ['#optFast', 'fast']]) $(id).addEventListener('change', e => { settings[k] = e.target.checked; saveSettings(); if (AC) { sfxG.gain.value = settings.sfx ? .45 : 0; musG.gain.value = settings.music ? .07 : 0; } });
 function helpText(dev) {
   const L = a => IN.label(a, dev);
   if (dev === 'pad') return `Left stick thrust · right stick aim · ${L('fire')} fire · ${L('shield')} brace shields (tap just before a hit to deflect) · ${L('brake')} brake · ${L('boost')} afterburner · ${L('trap')} lay a mine · ${L('pickup')} fit a gun · ${L('sheet')} pilot · ${L('board')} leaderboard · ${L('map')} map · ${IN.padButtonName(9)} menu`;
-  return `Mouse aims · hold ${L('thrust').toLowerCase()} to burn toward the pointer, or ${['up', 'left', 'down', 'right'].map(L).join('')} to steer · ${L('fire')} fire · ${L('shield')} brace shields (tap just before a hit to deflect) · ${L('brake')} brake · ${L('boost')} afterburner · ${L('trap')} lay a mine · ${L('pickup')} fit a gun · ${L('sheet')} pilot · ${L('board')} leaderboard · ${L('map')} map · Esc menu`;
+  return `Mouse aims · hold ${L('thrust').toLowerCase()} to burn toward the pointer, or ${['up', 'left', 'down', 'right'].map(L).join('')} to steer · ${L('fire')} fire · ${L('shield')} brace shields (tap just before a hit to deflect) · ${L('brake')} brake · ${L('boost')} afterburner · ${L('trap')} lay a mine · ${L('pickup')} fit a gun · ${L('sheet')} pilot · ${L('board')} leaderboard · ${L('map')} map · mouse wheel or - and = zoom · Esc menu`;
 }
 function syncPrompts() { $('#helpText').textContent = helpText(IN.device); $('#inputNote').textContent = IN.device === 'pad' ? `Controller: ${IN.padName || 'connected'}.` : 'Keyboard and mouse, or a controller (press any button on it).'; }
 
