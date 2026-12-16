@@ -8,8 +8,12 @@ Art is part of the build; players can't change it from the game.
 
 ## Scale
 
-The world is drawn at 0.75 low-res pixels per game unit, then scaled up with crisp pixels.
-A ship is about 24 units across, so **draw ships on a 24 × 24 canvas** (16–20 px of actual ship).
+The world is drawn on a low-res canvas, then scaled up with crisp pixels. How many low-res pixels a
+game unit gets depends on the zoom the player picks: 0.4, 0.5 (default), 0.6 or 0.75.
+**Draw ships on a 24 × 24 canvas** (16–20 px of actual ship). The game treats the canvas as one ship
+and scales it to the zoom, so in flight a ship is about 10–18 px across, and 48 px in the hangar
+preview. Keep shapes bold and high-contrast so they survive being shrunk; Aseprite's 50% zoom is a
+good preview of the default view. A bigger canvas (say 48 × 48) also works and is scaled the same way.
 Aliens are drawn to fit their size (their width is scaled to the alien's diameter), so any canvas works;
 24 × 24 for small ones and 48 × 48 for big ones is a good start.
 
