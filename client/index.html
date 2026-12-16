@@ -55,7 +55,7 @@ input[type=text]{background:#060b18;border:1px solid #2a4a7a;color:var(--ink);pa
 .swatches{display:flex;flex-wrap:wrap;gap:6px}
 .sw{width:34px;height:34px;min-height:0;padding:0;border:2px solid #1a2846}
 .sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--amber)}
-.hulls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.hulls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .hulls button{font-size:17px;padding:4px;min-height:40px}
 .sk{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.4em;gap:10px;align-items:center;margin:6px 0}
 .sk input{width:100%;accent-color:var(--ion)}
@@ -131,6 +131,12 @@ body.pad .card kbd{display:none}
 @media(max-width:620px){.hof li{grid-template-columns:3em minmax(0,1fr) 6.6em}.hof .sks{grid-column:2/4;grid-row:2;margin-top:4px}.hof li.hd .sks{display:none}.hulls{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow input{flex:1;min-width:0}.zoomrow small{opacity:.6}
 #title .panel,#menu .panel{position:relative;padding-bottom:30px}.ver{position:absolute;right:14px;bottom:8px;margin:0;font-size:14px;color:#5a6a8a;letter-spacing:.04em}
+.sw,.hulls button{position:relative}
+.sw.locked{opacity:.28;border-style:dashed}.hulls button.locked{opacity:.4;border-style:dashed}
+.sw.fresh::after,.hulls button.fresh::after{content:'';position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber)}
+.xprow{margin:8px 0 2px;color:#c9b38a}.xprow b{color:var(--amber);font-weight:400}.xprow .bar{margin-top:4px}
+.feat{margin:6px 0}.feat.done{color:var(--amber)}
+.newtag{font-style:normal;color:var(--amber)}
 </style>
 </head>
 <body>
@@ -160,10 +166,12 @@ body.pad .card kbd{display:none}
     <div class="hangar">
       <div>
         <canvas id="preview" class="preview" width="96" height="96"></canvas>
+        <div id="xpRow" class="xprow small"></div>
         <h3>Hull</h3><div class="hulls" id="hulls"></div>
         <h3>Hull colour</h3><div class="swatches" id="swColor"></div>
         <h3>Trim</h3><div class="swatches" id="swTrim"></div>
         <h3>Engine glow</h3><div class="swatches" id="swGlow"></div>
+        <p id="unlockNote" class="dim small" aria-live="polite" style="margin-top:8px"></p>
       </div>
       <div id="skillPane">
         <h3>Skills <span class="pts" id="ptsLeft"></span></h3>

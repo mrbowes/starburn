@@ -87,10 +87,18 @@ export const HULLS = {
   wing: { n: 'Swallow', d: 'Swept wings.' },
   saucer: { n: 'Saucer', d: 'Round and stubborn.' },
   talon: { n: 'Talon', d: 'Forward-swept claws.' },
+  manta: { n: 'Manta', d: 'Broad gliding wings.' },
+  crescent: { n: 'Crescent', d: 'A blade curved like a new moon.' },
+  hornet: { n: 'Hornet', d: 'Banded and mean.' },
 };
-export const HULL_COLORS = ['#c9ced6', '#8a96a8', '#3a4252', '#d24b3c', '#e8892a', '#e8c64a', '#5ab06a', '#3a8fd0', '#7a5ad0', '#d05aa8', '#f2f2f2', '#1c1c22'];
-export const TRIM_COLORS = ['#e8892a', '#e8c64a', '#ffffff', '#d24b3c', '#5ab06a', '#4dd2ff', '#b65cff', '#ff5fa8', '#3a4252', '#c9ced6'];
-export const GLOW_COLORS = ['#4dd2ff', '#ff7a1a', '#7dff4a', '#ff5fa8', '#b65cff', '#ffe27a', '#ffffff', '#ff3040'];
+// Every colour a pilot can have. Most start locked; shared/unlocks.js says how each is earned.
+// The first of each list is the default and the fallback for anything unknown.
+export const HULL_COLORS = ['#c9ced6', '#8a96a8', '#3a4252', '#d24b3c', '#e8892a', '#e8c64a', '#5ab06a', '#3a8fd0', '#7a5ad0', '#d05aa8', '#f2f2f2', '#1c1c22',
+  '#2a6b6b', '#6b3a1c', '#b07aff', '#b8ae94', '#4a7a2a', '#7a0f22', '#d4af37'];
+export const TRIM_COLORS = ['#e8892a', '#e8c64a', '#ffffff', '#d24b3c', '#5ab06a', '#4dd2ff', '#b65cff', '#ff5fa8', '#3a4252', '#c9ced6',
+  '#00e0c0', '#ff2a2a', '#ffb000'];
+export const GLOW_COLORS = ['#4dd2ff', '#ff7a1a', '#7dff4a', '#ff5fa8', '#b65cff', '#ffe27a', '#ffffff', '#ff3040',
+  '#00ffa0', '#e0f4ff', '#ff8adf', '#ff9a3a', '#9a5cff'];
 export const DEFAULT_LOOK = { hull: 'arrow', color: '#c9ced6', trim: '#e8892a', glow: '#4dd2ff' };
 
 /* ---------- guns ---------- */

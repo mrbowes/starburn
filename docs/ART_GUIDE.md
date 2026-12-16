@@ -15,7 +15,7 @@ Aliens are drawn to fit their size (their width is scaled to the alien's diamete
 
 ## Ships: `ship-<hull>.aseprite`
 
-Slots: `ship-dart`, `ship-arrow`, `ship-wing`, `ship-saucer`, `ship-talon`.
+Slots: `ship-dart`, `ship-arrow`, `ship-wing`, `ship-saucer`, `ship-talon`, `ship-manta`, `ship-crescent`, `ship-hornet`.
 
 - Draw the ship **pointing right**, centred on the canvas. The game rotates it (48 directions).
 - Paint in **key colours** so players' colour choices work:
