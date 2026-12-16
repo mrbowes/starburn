@@ -558,20 +558,39 @@ function renderLooks() {
   const p = hang.guest ? null : hang, u = unlockedSet(p), seen = new Set(hang.seen || []);
   const cls = k => (u.has(k) ? '' : ' locked') + (u.has(k) && hang.seen && !seen.has(k) ? ' fresh' : '');
   const tip = (k, name) => u.has(k) ? name : `${name}: locked. ${HOW[k]?.text || ''}`;
-  $('#hulls').innerHTML = Object.entries(HULLS).map(([k, h]) => `<button class="${cls('hull:' + k)}" data-h="${k}" aria-pressed="${hang.look.hull === k}" title="${esc(tip('hull:' + k, `${h.n}. ${h.d}`))}">${esc(h.n)}</button>`).join('');
+  $('#hulls').innerHTML = Object.entries(HULLS).map(([k, h]) => `<button class="${cls('hull:' + k)}" data-h="${k}" aria-pressed="${hang.look.hull === k}" aria-label="${esc(tip('hull:' + k, h.n))}"><canvas width="32" height="32"></canvas></button>`).join('');
+  hullIcons();
   const sw = (id, list, key) => { $(id).innerHTML = list.map(c => { const k = `${key}:${c}`; return `<button class="sw${cls(k)}" data-k="${key}" data-c="${c}" style="background:${c}" title="${esc(tip(k, COLOR_NAMES[c] || c))}" aria-label="${esc(tip(k, COLOR_NAMES[c] || c))}" aria-pressed="${hang.look[key] === c}"></button>`; }).join(''); };
   sw('#swColor', HULL_COLORS, 'color'); sw('#swTrim', TRIM_COLORS, 'trim'); sw('#swGlow', GLOW_COLORS, 'glow');
   const lv = levelFor(hang.xp || 0), next = Object.keys(HOW).filter(k => HOW[k].level === lv + 1).map(itemName);
   $('#xpRow').innerHTML = hang.guest ? 'Guests can only fly the starter ships. Make a pilot to earn more hulls and colours.'
     : `<b>Level ${lv}</b> · ${fmtN(hang.xp)} XP${lv < MAX_LEVEL ? ` · ${fmtN(xpFor(lv + 1) - hang.xp)} to level ${lv + 1}${next.length ? ` (${esc(next.join(', '))})` : ''}` : ''}<div class="bar"><i style="width:${lv >= MAX_LEVEL ? 100 : clamp((hang.xp - xpFor(lv)) / (xpFor(lv + 1) - xpFor(lv)) * 100, 0, 100)}%"></i></div>`;
-  $('#unlockNote').textContent = `${u.size} of ${Object.keys(HOW).length} unlocked. Dim ones are locked: hover or select one to see how to earn it.`;
+  pickNames(); unlockHint();
 }
+// Each hull button shows that hull in the pilot's current colours.
+function hullIcons() {
+  for (const b of document.querySelectorAll('#hulls [data-h]')) {
+    const c = b.querySelector('canvas'), g = c.getContext('2d'), spr = shipSprite({ ...hang.look, hull: b.dataset.h }, -Math.PI / 2, 1);
+    g.clearRect(0, 0, 32, 32); g.imageSmoothingEnabled = false; g.drawImage(spr, Math.round(16 - spr.width / 2), Math.round(16 - spr.height / 2));
+  }
+}
+function pickNames() {
+  $('#nmHull').textContent = HULLS[hang.look.hull]?.n || ''; $('#nmColor').textContent = COLOR_NAMES[hang.look.color] || '';
+  $('#nmTrim').textContent = COLOR_NAMES[hang.look.trim] || ''; $('#nmGlow').textContent = COLOR_NAMES[hang.look.glow] || '';
+}
+function unlockHint() { const u = unlockedSet(hang.guest ? null : hang); $('#unlockNote').textContent = `${u.size} of ${Object.keys(HOW).length} unlocked · dim ones are locked: point at one to see how to earn it.`; }
+// One line about whichever hull, colour or skill you point at.
+function itemInfo(b) {
+  const k = b.dataset.h ? 'hull:' + b.dataset.h : `${b.dataset.k}:${b.dataset.c}`, name = b.dataset.h ? `${HULLS[b.dataset.h].n}: ${HULLS[b.dataset.h].d.replace(/\.$/, '')}` : COLOR_NAMES[b.dataset.c] || b.dataset.c;
+  return b.classList.contains('locked') ? `${name} · locked. ${HOW[k]?.text || ''}${hang.guest ? ' (named pilots only)' : ''}` : name;
+}
+const skillHelpText = s => `<b>${esc(SKN[s])}.</b> ${esc(SKD[s])}`;
 function renderSkills() {
   const edit = hangMode === 'new', used = SKILLS.reduce((a, s) => a + hang.skills[s], 0);
   $('#ptsLeft').textContent = edit ? `${NEW_POINTS - used} left` : '';
   $('#skillNote').textContent = edit ? `Spend ${NEW_POINTS} points, at most ${NEW_MAX} in any one skill. Skills rise as you use them.` : hangMode === 'guest' ? 'Guests fly with 20 in every skill and keep nothing when they leave.' : 'Your skills, earned in flight.';
-  $('#skillSliders').innerHTML = SKILLS.map(s => `<div class="sk"><span>${esc(SKN[s].replace('Firepower: ', 'Fire: '))}</span>${edit ? `<input type="range" min="0" max="${NEW_MAX}" step="1" value="${hang.skills[s]}" data-s="${s}" aria-label="${esc(SKN[s])}">` : `<div class="bar"><i style="width:${hang.skills[s]}%"></i></div>`}<b>${Math.floor(hang.skills[s] * 10) / 10}</b></div>`).join('');
-  $('#skillHelp').innerHTML = SKILLS.map(s => `<p><b style="color:#ffb347;font-weight:400">${esc(SKN[s])}.</b> ${esc(SKD[s])}</p>`).join('');
+  $('#skillSliders').innerHTML = SKILLS.map(s => `<div class="sk" data-sk="${s}"><span>${esc(SKN[s].replace('Firepower: ', 'Fire: '))}</span>${edit ? `<input type="range" min="0" max="${NEW_MAX}" step="1" value="${hang.skills[s]}" data-s="${s}" aria-label="${esc(SKN[s])}">` : `<div class="bar"><i style="width:${hang.skills[s]}%"></i></div>`}<b>${Math.floor(hang.skills[s] * 10) / 10}</b></div>`).join('');
+  $('#skillHelp').textContent = 'Point at a skill to see what it does.';
   $('#launchBtn').disabled = edit && used !== NEW_POINTS;
 }
 $('#skillSliders').addEventListener('input', e => {
@@ -581,12 +600,16 @@ $('#skillSliders').addEventListener('input', e => {
 });
 $('#hangar').addEventListener('click', e => {
   const b = e.target.closest('[data-h],[data-c]'); if (!b) return;
-  const k = b.dataset.h ? 'hull:' + b.dataset.h : `${b.dataset.k}:${b.dataset.c}`, name = b.dataset.h ? HULLS[b.dataset.h].n : COLOR_NAMES[b.dataset.c] || b.dataset.c;
-  if (b.classList.contains('locked')) { $('#unlockNote').textContent = `${name} is locked. ${HOW[k]?.text || ''}${hang.guest ? ' (named pilots only)' : ''}.`; return; }
+  $('#unlockNote').textContent = itemInfo(b); if (b.classList.contains('locked')) return;
   if (b.dataset.h) hang.look.hull = b.dataset.h; else hang.look[b.dataset.k] = b.dataset.c;
   b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); b.classList.remove('fresh');
-  $('#unlockNote').textContent = name;
+  pickNames(); if (!b.dataset.h) hullIcons();
 });
+for (const ev of ['pointerover', 'focusin']) $('#hangar').addEventListener(ev, e => {
+  const b = e.target.closest?.('[data-h],[data-c]'); if (b) { $('#unlockNote').textContent = itemInfo(b); return; }
+  const sk = e.target.closest?.('[data-sk]'); if (sk) $('#skillHelp').innerHTML = skillHelpText(sk.dataset.sk);
+});
+$('#hangar').addEventListener('pointerout', e => { const b = e.target.closest?.('[data-h],[data-c]'); if (b && !b.contains(e.relatedTarget)) unlockHint(); });
 $('#hangarBack').onclick = () => { if (hangMode === 'refit') { $('#hangar').hidden = true; openDead(); } else showTitle(); };
 $('#launchBtn').onclick = () => {
   if (hangMode === 'refit') { hang.look = fitLook(hang.look, prof); prof.look = hang.look; G.P.look = hang.look; saveProf(); $('#hangar').hidden = true; sim.act(G.P, 'respawn'); return; }
